@@ -1,5 +1,7 @@
 use std::ffi::CString;
 use std::sync::atomic::{AtomicI32, Ordering};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 
 static SIG_RECEIVED: AtomicI32 = AtomicI32::new(0);
 
@@ -70,10 +72,17 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
 
     println!("[olive-init] waiting for remaining processes");
 
+    let now = Instant::now();
+
     loop {
         let mut status: libc::c_int = 0;
+        let new_now = Instant::now();
 
-        let waited_pid = unsafe { libc::waitpid(-1, &mut status, 0) };
+        if new_now.duration_since(now) > Duration::from_secs(3) {
+            break;
+        }
+
+        let waited_pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
 
         if waited_pid > 0 {
             if libc::WIFEXITED(status) {
@@ -89,22 +98,23 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
                     libc::WTERMSIG(status)
                 );
             }
-
+        } else if waited_pid == 0 {
+            sleep(Duration::from_secs(1));
             continue;
-        }
+        } else {
+            let error = std::io::Error::last_os_error();
 
-        let error = std::io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::ECHILD) {
+                break;
+            }
 
-        if error.raw_os_error() == Some(libc::ECHILD) {
+            if error.raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+
+            eprintln!("[olive-init] waitpid during shutdown failed: {}", error);
             break;
         }
-
-        if error.raw_os_error() == Some(libc::EINTR) {
-            continue;
-        }
-
-        eprintln!("[olive-init] waitpid during shutdown failed: {}", error);
-        break;
     }
 
     println!("[olive-init] all userspace processes stopped");
@@ -206,7 +216,7 @@ fn unmount_persist() {
 fn main() {
     println!("================================");
     println!("      Olive Tree Linux");
-    println!("           0.2.4");
+    println!("           0.2.5");
     println!("================================");
 
     unsafe {
