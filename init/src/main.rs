@@ -98,22 +98,23 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
                     libc::WTERMSIG(status)
                 );
             }
-
+        } else if waited_pid == 0 {
+            sleep(Duration::from_secs(1));
             continue;
-        }
+        } else {
+            let error = std::io::Error::last_os_error();
 
-        let error = std::io::Error::last_os_error();
+            if error.raw_os_error() == Some(libc::ECHILD) {
+                break;
+            }
 
-        if error.raw_os_error() == Some(libc::ECHILD) {
+            if error.raw_os_error() == Some(libc::EINTR) {
+                continue;
+            }
+
+            eprintln!("[olive-init] waitpid during shutdown failed: {}", error);
             break;
         }
-
-        if error.raw_os_error() == Some(libc::EINTR) {
-            continue;
-        }
-
-        eprintln!("[olive-init] waitpid during shutdown failed: {}", error);
-        break;
     }
 
     println!("[olive-init] all userspace processes stopped");
