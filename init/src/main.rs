@@ -127,7 +127,7 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
 
     match wait_outcome {
         WaitOutcome::Timeout => eprintln!(
-            "[olive-init] timed out after {:?}s, processes still alive",
+            "[olive-init] timed out after {:?}, processes still alive",
             WAIT_POLL_INTERVAL
         ),
         WaitOutcome::AllReaped => println!("[olive-init] all userspace processes stopped"),
