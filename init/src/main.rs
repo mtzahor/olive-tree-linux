@@ -5,6 +5,9 @@ use std::time::{Duration, Instant};
 
 static SIG_RECEIVED: AtomicI32 = AtomicI32::new(0);
 
+const GRACEFUL_TIMEOUT: Duration = Duration::from_secs(3);
+const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(100);
+
 enum ShutdownAction {
     Halt,
     PowerOff,
@@ -84,7 +87,7 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
         let mut status: libc::c_int = 0;
         let new_now = Instant::now();
 
-        if new_now.duration_since(now) > Duration::from_secs(3) {
+        if new_now.duration_since(now) > GRACEFUL_TIMEOUT {
             break WaitOutcome::Timeout;
         }
 
@@ -105,7 +108,7 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
                 );
             }
         } else if waited_pid == 0 {
-            sleep(Duration::from_secs(1));
+            sleep(WAIT_POLL_INTERVAL);
             continue;
         } else {
             let error = std::io::Error::last_os_error();
@@ -123,7 +126,10 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
     };
 
     match wait_outcome {
-        WaitOutcome::Timeout => eprintln!("[olive-init] timed out after 3s, processes still alive"),
+        WaitOutcome::Timeout => eprintln!(
+            "[olive-init] timed out after {:?}, processes still alive",
+            WAIT_POLL_INTERVAL
+        ),
         WaitOutcome::AllReaped => println!("[olive-init] all userspace processes stopped"),
         WaitOutcome::UnexpectedError(error) => {
             eprintln!("[olive-init] unexpected error: {}", error)
