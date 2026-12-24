@@ -79,6 +79,18 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
         }
     }
 
+    println!("[olive-init] stopping child processes);
+
+    let kill_processes = unsafe { libc::kill(-1, libc::SIGKILL) };
+
+    if kill_processes < 0 {
+        let error = std::io::Error::last_os_error();
+
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            eprintln!("[olive-init] failed to terminate child processes: {}", error);
+        }
+    }
+
     println!("[olive-init] waiting for remaining processes");
 
     let now = Instant::now();
