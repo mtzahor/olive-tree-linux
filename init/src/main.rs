@@ -123,14 +123,13 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
     };
 
     match wait_outcome {
-        WaitOutcome::Timeout => eprintln!("[olive-init] timed out 3s, processes still alive"),
+        WaitOutcome::Timeout => eprintln!("[olive-init] timed out after 3s, processes still alive"),
         WaitOutcome::AllReaped => println!("[olive-init] all userspace processes stopped"),
         WaitOutcome::UnexpectedError(error) => {
             eprintln!("[olive-init] unexpected error: {}", error)
         }
     };
 
-    println!("[olive-init] all userspace processes stopped");
     println!("[olive-init] syncing filesystems");
 
     unsafe {
