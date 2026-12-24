@@ -11,10 +11,10 @@ enum ShutdownAction {
     Reboot,
 }
 
-enum ShutdownBreak {
+enum WaitedOutcome {
     Timeout,
-    NoChild,
-    UnknownError,
+    AllReaped,
+    UnexpectedError,
 }
 
 fn mount_fs(source: &str, target: &str, filesystem: &str) {
@@ -80,12 +80,12 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
 
     let now = Instant::now();
 
-    loop {
+    let wait_outcome = loop {
         let mut status: libc::c_int = 0;
         let new_now = Instant::now();
 
         if new_now.duration_since(now) > Duration::from_secs(3) {
-            break Timeout;
+            break WaitedOutcome::Timeout;
         }
 
         let waited_pid = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
@@ -111,7 +111,7 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
             let error = std::io::Error::last_os_error();
 
             if error.raw_os_error() == Some(libc::ECHILD) {
-                break NoChild;
+                break WaitedOutcome::AllReaped;
             }
 
             if error.raw_os_error() == Some(libc::EINTR) {
@@ -119,9 +119,9 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
             }
 
             eprintln!("[olive-init] waitpid during shutdown failed: {}", error);
-            break UnknownError;
+            break WaitedOutcome::UnexpectedError;
         }
-    }
+    };
 
     println!("[olive-init] all userspace processes stopped");
     println!("[olive-init] syncing filesystems");
