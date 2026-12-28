@@ -70,9 +70,8 @@ fn wait_for_children(timeout: Duration) -> WaitOutcome {
 
     loop {
         let mut status: libc::c_int = 0;
-        let end = Instant::now();
 
-        if end.duration_since(start) > timeout {
+        if start.elapsed() > timeout {
             break WaitOutcome::Timeout;
         }
 
