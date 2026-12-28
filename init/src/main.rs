@@ -65,44 +65,14 @@ extern "C" fn handle_sigreceived(signal: libc::c_int) {
     SIG_RECEIVED.store(signal, Ordering::SeqCst)
 }
 
-fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
-    println!("[olive-init] shutdown requested");
-    println!("[olive-init] stopping shell");
-
-    let kill_shell = unsafe { libc::kill(shell_pid, libc::SIGKILL) };
-
-    if kill_shell < 0 {
-        let error = std::io::Error::last_os_error();
-
-        if error.raw_os_error() != Some(libc::ESRCH) {
-            eprintln!("[olive-init] failed to terminate shell: {}", error);
-        }
-    }
-
-    println!("[olive-init] stopping child processes");
-
-    let kill_processes = unsafe { libc::kill(-1, libc::SIGTERM) };
-
-    if kill_processes < 0 {
-        let error = std::io::Error::last_os_error();
-
-        if error.raw_os_error() != Some(libc::ESRCH) {
-            eprintln!(
-                "[olive-init] failed to terminate child processes: {}",
-                error
-            );
-        }
-    }
-
-    println!("[olive-init] waiting for remaining processes");
-
+fn wait_for_children(timeout: Duration) -> WaitOutcome {
     let now = Instant::now();
 
-    let wait_outcome = loop {
+    loop {
         let mut status: libc::c_int = 0;
         let new_now = Instant::now();
 
-        if new_now.duration_since(now) > GRACEFUL_TIMEOUT {
+        if new_now.duration_since(now) > timeout {
             break WaitOutcome::Timeout;
         }
 
@@ -138,7 +108,41 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
 
             break WaitOutcome::UnexpectedError(error);
         }
-    };
+    }
+}
+
+fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
+    println!("[olive-init] shutdown requested");
+    println!("[olive-init] stopping shell");
+
+    let kill_shell = unsafe { libc::kill(shell_pid, libc::SIGKILL) };
+
+    if kill_shell < 0 {
+        let error = std::io::Error::last_os_error();
+
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            eprintln!("[olive-init] failed to terminate shell: {}", error);
+        }
+    }
+
+    println!("[olive-init] stopping child processes");
+
+    let kill_processes = unsafe { libc::kill(-1, libc::SIGTERM) };
+
+    if kill_processes < 0 {
+        let error = std::io::Error::last_os_error();
+
+        if error.raw_os_error() != Some(libc::ESRCH) {
+            eprintln!(
+                "[olive-init] failed to terminate child processes: {}",
+                error
+            );
+        }
+    }
+
+    println!("[olive-init] waiting for remaining processes");
+
+    let wait_outcome = wait_for_children(GRACEFUL_TIMEOUT);
 
     match wait_outcome {
         WaitOutcome::Timeout => eprintln!(
