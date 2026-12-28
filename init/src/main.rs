@@ -66,13 +66,13 @@ extern "C" fn handle_sigreceived(signal: libc::c_int) {
 }
 
 fn wait_for_children(timeout: Duration) -> WaitOutcome {
-    let now = Instant::now();
+    let start = Instant::now();
 
     loop {
         let mut status: libc::c_int = 0;
-        let new_now = Instant::now();
+        let end = Instant::now();
 
-        if new_now.duration_since(now) > timeout {
+        if end.duration_since(start) > timeout {
             break WaitOutcome::Timeout;
         }
 
