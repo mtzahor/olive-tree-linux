@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 static SIG_RECEIVED: AtomicI32 = AtomicI32::new(0);
 
 const GRACEFUL_TIMEOUT: Duration = Duration::from_secs(3);
+const FORCEFUL_TIMEOUT: Duration = Duration::from_secs(2);
 const WAIT_POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 enum ShutdownAction {
@@ -144,10 +145,23 @@ fn shutdown(shell_pid: libc::pid_t, action: ShutdownAction) -> ! {
     let wait_outcome = wait_for_children(GRACEFUL_TIMEOUT);
 
     match wait_outcome {
-        WaitOutcome::Timeout => eprintln!(
-            "[olive-init] timed out after {:?}, processes still alive",
-            GRACEFUL_TIMEOUT
-        ),
+        WaitOutcome::Timeout => {
+            eprintln!(
+                "[olive-init] timed out after {:?}, processes still alive",
+                GRACEFUL_TIMEOUT
+            );
+            let kill_remaining = unsafe { libc::kill(-1, libc::SIGKILL) };
+
+            if kill_remaining < 0 {
+                let error = std::io::Error::last_os_error();
+
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    eprintln!("[olive-init] failed to kill remaining processes: {}", error);
+                }
+            }
+
+            let wait_forceful_outcome = wait_for_children(FORCEFUL_TIMEOUT);
+        }
         WaitOutcome::AllReaped => println!("[olive-init] all userspace processes stopped"),
         WaitOutcome::UnexpectedError(error) => {
             eprintln!("[olive-init] unexpected error: {}", error)
